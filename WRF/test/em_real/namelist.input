@@ -1,0 +1,136 @@
+ &time_control
+ run_days                            = 29,
+ run_hours                           = 0,
+ run_minutes                         = 0,
+ run_seconds                         = 0,
+ start_year                          = 2015, 2018, 2018, 2018,
+ start_month                         = 06, 12, 12, 12, 
+ start_day                           = 01,   01,   01,   01,  
+ start_hour                          = 00,   00,   00,   00,  
+ start_minute                        = 00,   00,   00,   00,  
+ start_second                        = 00,   00,   00,   00,  
+ end_year                            = 2015, 2019, 2019, 2019,
+ end_month                           = 06,   03,   03,   03,  
+ end_day                             = 02,   01,   01,   01,  
+ end_hour                            = 00,   00,   00,   00,  
+ end_minute                          = 00,    00,   00,   00, 
+ end_second                          = 00,    00,   00,   00, 
+ interval_seconds                    = 3600
+ input_from_file                     = .true.,.true.,.true.,.true.,
+ history_interval                    = 60, 60, 60, 60,
+ frames_per_outfile                  = 1, 24, 24, 24, 
+ restart                             = .false.,
+ restart_interval                    = 1440,
+ io_form_history                     = 2,
+ io_form_restart                     = 2,
+ io_form_input                       = 2,
+ io_form_boundary                    = 2,
+ io_form_auxinput2                   = 2,
+ write_hist_at_0h_rst                = .true.,
+ /
+
+ &domains
+ time_step                           = 60,
+ time_step_fract_num                 = 0, 
+ time_step_fract_den                 = 1,
+ max_dom                             = 1,
+ e_we              =    250,      616,      400,      376,
+ e_sn              =    167,      334,      400,      526,
+ e_vert                              = 50,   50,   50,   50, 
+ p_top_requested                     = 5000,
+ num_metgrid_levels                  = 38,
+ num_metgrid_soil_levels             = 4,
+ dx                                  = 20011.95,   6670.649,   2223.55,   741.1832,
+ dy                                  = 20011.95,   6670.649,   2223.55,   741.1832,
+ grid_id                             = 1,     2,     3,     4,    
+ parent_id                           = 1,     1,     2,     3,   
+ i_parent_start    =     1,     28,      400,      200,
+ j_parent_start    =     1,     28,      67,      75,
+ parent_grid_ratio                   =     1,      3,      3,      3, 
+ parent_time_step_ratio              = 1,     3,      3,      3,   
+ feedback                            = 0, 
+ smooth_option                       = 0,
+ /
+
+ &physics
+ rad_3dt_opt                         = 1,     1,     1,     1,
+ mp_physics                          = 8,     8,     8,     8,    
+ ra_lw_physics                       = 3,     1,     1,     1,    
+ ra_sw_physics                       = 3,     3,     3,     3,    
+ radt                                = 20,    20,    20,    20,
+ sf_sfclay_physics                   = 1,    1,    1,    1,    
+ sf_surface_physics                  = 4,     4,     4,     4, 
+ bl_pbl_physics                      = 9,     9,     9,     9,    
+ bldt                                = 0,     0,     0,     0,   
+ cu_physics                          = 0,    0,    0,    0, 
+ shcu_physics                        = 2,   2,   2,   2,  
+ cudt                                = 0,    0,    0,    0,    
+ usemonalb                           = .true.,
+ isfflx                              = 1,
+ ifsnow                              = 1,
+ icloud                              = 4,
+ surface_input_source                = 1,
+ num_soil_layers                     = 4,
+ sf_urban_physics                    =  0,     0,    
+ num_land_cat                        = 21   
+ sf_lake_physics                     = 0,     0,     0,     1,      
+ /
+
+&noah_mp
+ opt_alb                             = 3,  
+ opt_soil                            = 5,
+ opt_pedo                            = 1,      
+ opt_sfc                             = 3,
+ dveg                                = 8,
+ opt_crs                             = 1,
+ opt_btr                             = 1,
+ opt_run                             = 3, 
+ opt_frz                             = 1,
+ opt_inf                             = 1,
+ opt_rad                             = 3,
+ opt_snf                             = 4,
+ opt_tbot                            = 2, 
+ opt_stc                             = 1,
+ opt_rsf                             = 1, 
+ opt_crop                            = 0,
+ /
+
+
+ &fdda
+ /
+
+ &dynamics
+ hybrid_opt                          = 0,
+ tofd_opt                            = 1,
+ diff_opt                            = 1,
+ km_opt                              = 4,  4,  4,  4,
+ diff_6th_opt                        = 1,  1,  1,  1,
+ diff_6th_factor                     = 0.12, 0.12, 0.12, 0.12,  
+ base_temp                           = 290., 
+ damp_opt                            = 1,
+ zdamp                               = 5000.,5000.,5000.,5000.,   
+ dampcoef                            = 0.2,  0.2,  0.2,  0.2,    
+ khdif                               = 0,    0,    0,    0,     
+ kvdif                               = 0,    0,    0,    0,    
+ non_hydrostatic                     = .true.,
+ moist_adv_opt                       = 1,  
+ scalar_adv_opt                      = 1, 
+ w_damping                     = 1,
+ epssm                              = 0.2,
+ /
+
+ &bdy_control
+ spec_bdy_width                      = 5,
+ spec_zone                           = 1,
+ relax_zone                          = 4,
+ specified                           = .true.,
+ nested                              = .false., .true., .true., .true.,
+ /
+
+ &grib2
+ /
+
+ &namelist_quilt
+ nio_tasks_per_group = 0,
+ nio_groups = 1,
+ /
