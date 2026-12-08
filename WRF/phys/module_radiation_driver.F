@@ -155,7 +155,8 @@ CONTAINS
 			  ,leng3d, shi3d, wstarPBL2d                                  & ! mxgang 20250408
               ,qtu_shal_inout, CMFMC                                      & ! mxgang 20250408   
               ,cnt_shal_inout, cnb_shal_inout, thlu_shal_inout,PBLH       &
-              ,qc_shbl,qi_shbl,cldfra_shbl)                                 ! mxgang 20250408
+              ,qc_shbl,qi_shbl,cldfra_shbl                                  & ! mxgang 20250408
+              ,SWDOWN_RAW, azimu_cai, u_cai, v_cai, w_cai, ref_cai, dif_cai, albedo_teradj, rad_3dt_opt)
 
 !-------------------------------------------------------------------------
 
@@ -800,6 +801,38 @@ CONTAINS
 
    REAL, DIMENSION(kms:kme):: leng1d,shi1d,CMF1d,qtu1d,thlu1d,z_1d
 
+! yangzy 18/09/26
+! declin, coszen & hrang have been calculated
+
+      REAL,     DIMENSION( ims:ime, jms:jme ), INTENT(OUT) :: SWDOWN_RAW
+      REAL,     DIMENSION( ims:ime, jms:jme ), INTENT(INOUT) :: azimu_cai
+
+      REAL,     DIMENSION( ims:ime, jms:jme ), INTENT(IN)    :: u_cai
+      REAL,     DIMENSION( ims:ime, jms:jme ), INTENT(IN)    :: v_cai
+      REAL,     DIMENSION( ims:ime, jms:jme ), INTENT(IN)    :: w_cai
+      REAL,     DIMENSION( ims:ime, jms:jme ), INTENT(IN)    :: ref_cai
+      REAL,     DIMENSION( ims:ime, jms:jme ), INTENT(IN)    :: dif_cai
+
+      REAL,     DIMENSION( ims:ime, jms:jme ), INTENT(OUT)   :: albedo_teradj
+      INTEGER,  INTENT(IN) :: rad_3dt_opt
+
+      !local
+      REAL,     DIMENSION( ims:ime, jms:jme )                :: albdir,albdif
+      REAL      :: swdn_teradj,gsw_teradj,alb_teradj,swdirterrain
+      REAL      :: swdown_diff
+      !LOGICAL :: printed_this_step
+
+      !local
+      REAL              :: dirstmp,difstmp,czentmp,dirc
+      REAL              :: swdifterrain,swrefterrain ! revised by yangzy 11/06/2026
+      REAL              :: swdndir_teradj,swdndif_teradj
+      REAL              :: swupdir_teradj,swupdif_teradj
+      REAL              :: swup_teradj ! added by yangzy 11/06/2026
+
+! Local variables
+
+   REAL :: pi_phys, csza, argu
+! yangzy 18/09/26
    
    
 !---------- local test vars 
@@ -2550,6 +2583,112 @@ CONTAINS
         ENDDO
      ENDIF
 
+!!!!!!!!!!!!!!!!!!!!!!!!!!!yangzy!!!!!!!!!!!!!!!!!18/09/26!3DSTSRE
+
+ XT24=MOD(XTIME+radt*0.5,1440.)
+ pi_phys = 4.*atan(1.)
+
+   DO j=jts,jte
+   DO i=its,ite
+
+      SWDOWN_RAW(i,j) = SWDOWN(i,j)
+
+   ENDDO
+   ENDDO
+
+ IF ( rad_3dt_opt == 1 ) THEN
+   DO j=jts,jte
+   DO i=its,ite
+
+     TLOCTM=GMT+XT24/60.+XLONG(i,j)/15.
+     HRANG=15.*(TLOCTM-12.)*DEGRAD
+     XXLAT=XLAT(i,j)*DEGRAD
+     CSZA=SIN(XXLAT)*SIN(DECLIN)+COS(XXLAT)*COS(DECLIN)*COS(HRANG(i,j))
+
+! Solar azimuth angle
+      if(csza.ne.1)then
+        argu = (sin(DECLIN)-csza*sin(XXLAT))/cos(XXLAT)/(sin(acos(csza)))
+        if (argu.gt.1)  argu = 1
+        if (argu.lt.-1) argu = -1
+         if(hrang(i,j).le.0)then
+          azimu_cai(i,j) = acos(argu)
+         else
+          azimu_cai(i,j) = 2*pi_phys-acos(argu)
+         endif
+      else    !(coszen.eq.1)
+          azimu_cai(i,j) = pi_phys
+      endif
+
+      albdir(i,j) = albedo(i,j)
+      albdif(i,j) = albedo(i,j)
+      albedo_teradj(i,j) = albedo(i,j)
+      GSW(i,j) = 0.0  ! added by yangzy 12/06/2026
+
+      if(SWDOWN(i,j) .gt. 1.0) then
+      dirstmp=SWDDIR(i,j)
+      difstmp=SWDDIF(i,j)
+      czentmp=max(0.0001,coszen(i,j))
+      dirc=czentmp+v_cai(i,j)*sqrt(1-czentmp**2)*cos(azimu_cai(i,j))+w_cai(i,j)*sqrt(1-czentmp**2)*sin(azimu_cai(i,j))
+
+      !direct
+      !swdirterrain = (1-0.0706*(1-1))*(dirstmp/czentmp)*dirc/u_cai
+      swdirterrain = (1-0.0706*(1-1))*(dirstmp/czentmp)*dirc          !xuzhou
+      swdirterrain=max(0.0,swdirterrain)
+      !swdirterrain=min(dirstmp, swdirterrain)  ! added by yangk 09/06/2026
+
+      !diffuse
+      if (dirc.gt.0.0) then
+        swdifterrain=difstmp*(swdirterrain/solcon+dif_cai(i,j)*(1.0-dirstmp/solcon))          !xuzhou
+      else
+        swdifterrain=difstmp*(dif_cai(i,j)*(1.0-dirstmp/solcon))          !xuzhou
+      end if
+      swdifterrain=max(0.0,swdifterrain)
+      !swdifterrain=max(difstmp,swdifterrain)  ! added by yangk 09/06/2026
+
+      !reflect
+      swrefterrain=dirstmp*albdir(i,j)*ref_cai(i,j)+difstmp*albdif(i,j)*ref_cai(i,j)          !xuzhou
+      swrefterrain=max(0.0,swrefterrain)
+
+      !downward
+      swdndir_teradj=swdirterrain
+      swdndif_teradj=swdifterrain+swrefterrain
+      swdn_teradj=swdirterrain+swdifterrain+swrefterrain
+
+      ! added by yangzy 11/06/2026
+      swup_teradj = swdndir_teradj*albdir(i,j)+swdndif_teradj*albdif(i,j)-swrefterrain ! added by yangk 11/06/2026
+      swup_teradj = max (0.001, swup_teradj)    ! added by yangk  11/06/2026 
+
+      ! added by yangzy 11/06/2026
+      gsw_teradj=swdn_teradj-swup_teradj
+
+      ! added by yangzy 11/06/2026
+      alb_teradj = swup_teradj/(dirstmp+difstmp)
+      alb_teradj = min(max(alb_teradj, albdif(i,j)*0.75), albdif(i,j)*1.25)
+      alb_teradj = min(max(alb_teradj, 0.05), 0.85)
+
+      SWDOWN(i,j) = swdn_teradj
+      GSW(i,j) = gsw_teradj
+      albedo_teradj(i,j) = alb_teradj
+      swdown_diff = SWDOWN(i,j) - SWDOWN_RAW(i,j)
+
+!      !if (i .eq. (its+ite)/2 .and. j .eq. (jts+jte)/2) then
+!      if (i .eq. its .and. j .eq. jts) then
+!      !if ((i - its) < 5 .and. (j - jts) < 5) then
+!      print *, ' Time (XTIME min): ', xtime, ' | Grid (', i, ',', j, ') | Lat: ', xlat(i,j), ' N, Lon: ', xlong(i,j), ' E'
+!      print *, 'Raw =', SWDOWN_RAW(i,j), ' | Adj =', SWDOWN(i,j), ' | Diff =', swdown_diff
+!      print *, 'coszen = ', coszen(i,j)
+!      print *, 'u =', u_cai(i,j), ' | v =', v_cai(i,j), ' | w =', w_cai(i,j)
+!      end if
+      else
+      GSW(i,j) = (1 - albedo(i,j)) * SWDOWN(i,j)
+      end if
+
+   ENDDO
+   ENDDO
+ ENDIF
+!!!!!!!!!!!!!!!!!!!!!!!!!!!yangzy!!!!!!!!!!!!!!!!!18/09/26!3DSTSRE
+
+
      IF ( PRESENT( diffuse_frac ) ) THEN 
          DO j=jts,jte
          DO i=its,ite
@@ -2941,12 +3080,12 @@ CONTAINS
 !!xuzhou for rad_3dt
 !!!subroutine added by xu zhou for rad_3dt
 !main rad_3dt   
-   SUBROUTINE SUBGRID_TOPO_RAD_ADJ_DRVR(GSW,SWDOWN,SWDDIR,SWDDIF,                        &
+   SUBROUTINE SUBGRID_TOPO_RAD_ADJ_DRVR(GSW,SWDOWN,SWDOWN_RAW,SWDDIR,SWDDIF,                        &
                                         coszen,azimu_cai,cosin,                          &
 					xlat,xlong,xtime,gmt,radt,declin,dx,dy,          &
 					solcon,u_cai,v_cai,                              &
 					w_cai,ref_cai,dif_cai,                           &
-                                        albedo,albedo_teradj,deltswddir_teradj,    &
+                                        albedo,albedo_teradj,    &
                                         ids, ide, jds, jde,      &
                                         ims, ime, jms, jme,      &
                                         its, ite, jts, jte)
@@ -2960,6 +3099,7 @@ CONTAINS
 
       REAL,     DIMENSION( ims:ime, jms:jme ), INTENT(INOUT) :: GSW
       REAL,     DIMENSION( ims:ime, jms:jme ), INTENT(INOUT) :: SWDOWN
+      REAL,     DIMENSION( ims:ime, jms:jme ), INTENT(OUT) :: SWDOWN_RAW
       REAL,     DIMENSION( ims:ime, jms:jme ), INTENT(IN)    :: SWDDIR
       REAL,     DIMENSION( ims:ime, jms:jme ), INTENT(IN)    :: SWDDIF
       REAL,     DIMENSION( ims:ime, jms:jme ), INTENT(IN)    :: coszen
@@ -2983,16 +3123,19 @@ CONTAINS
       REAL,     DIMENSION( ims:ime, jms:jme ), INTENT(IN)    :: dif_cai
 
       REAL,     DIMENSION( ims:ime, jms:jme ), INTENT(OUT)   :: albedo_teradj
-      REAL,     DIMENSION( ims:ime, jms:jme ), INTENT(OUT)   :: deltswddir_teradj ! added by yangzy 11/06/2026
 
       !local
       REAL,     DIMENSION( ims:ime, jms:jme )                :: albdir,albdif
       REAL      :: swdn_teradj,gsw_teradj,alb_teradj,degrad,swdirterrain
+      REAL      :: swdown_diff
       INTEGER   :: i,j
+      !LOGICAL :: printed_this_step
 
 ! Local variables
 
    REAL :: pi, xt24, wgt, ri, rj, argu, sol_azi, topoelev, dxabs, tloctm, hrang, xxlat, csza
+
+      !printed_this_step = .FALSE.
 
  XT24=MOD(XTIME+radt*0.5,1440.)
  pi = 4.*atan(1.)
@@ -3035,15 +3178,16 @@ CONTAINS
             albdir(i,j) = albedo(i,j)
             albdif(i,j) = albedo(i,j)
             albedo_teradj(i,j) = albedo(i,j)
-	    deltswddir_teradj(i,j) = 0.0  ! added by yangzy 11/06/2026
             GSW(i,j) = 0.0  ! added by yangzy 12/06/2026
+            SWDOWN_RAW(i,j) = SWDOWN(i,j)
          end do
       end do
 
       do i = its,ite
          do j = jts,jte
 
-            if(SWDOWN(i,j) .gt. 0.0001) then
+            !if(SWDOWN(i,j) .gt. 0.0001) then
+            if(SWDOWN(i,j) .gt. 1.0) then
                call SUBGRID_TOPO_RAD_ADJ(i,j,GSW(i,j),SWDOWN(i,j),SWDDIR(i,j),SWDDIF(i,j), &
                                          coszen(i,j),azimu_cai(i,j),cosin(i,j),            &
                                          solcon,albdir(i,j),albdif(i,j),               &
@@ -3053,8 +3197,28 @@ CONTAINS
                                          its,ite,jts,jte)
                SWDOWN(i,j) = swdn_teradj
                GSW(i,j) = gsw_teradj
-               albedo_teradj(i,j) = min(max(alb_teradj,0.5*albedo(i,j)),2.0*albedo(i,j))
-	       deltswddir_teradj(i,j) = SWDDIR(i,j)-swdirterrain  ! added by yangzy 11/06/2026
+               ! albedo_teradj(i,j) = min(max(alb_teradj,0.5*albedo(i,j)),2.0*albedo(i,j))
+               albedo_teradj(i,j) = alb_teradj
+               swdown_diff = SWDOWN(i,j) - SWDOWN_RAW(i,j)
+!               !if (i .eq. (its+ite)/2 .and. j .eq. (jts+jte)/2) then
+!               if (i .eq. its .and. j .eq. jts) then
+!               !if ((i - its) < 5 .and. (j - jts) < 5) then
+!                 print *, ' Time (XTIME min): ', xtime, ' | Grid (', i, ',', j, ') | Lat: ', xlat(i,j), ' N, Lon: ', xlong(i,j), ' E'
+!                 print *, 'Raw =', SWDOWN_RAW(i,j), ' | Adj =', SWDOWN(i,j), ' | Diff =', swdown_diff
+!                 print *, 'coszen = ', coszen(i,j), ' | cosin = ', cosin(i,j)
+!                 print *, 'u =', u_cai(i,j), ' | v =', v_cai(i,j), ' | w =', w_cai(i,j)
+!               end if
+
+               !if (.not. printed_this_step .and. cosin(i,j) .gt. 0.001) then
+               !   print *, '======== SUBGRID TOPO RAD ADJ (VALID POINT) ========'
+               !   print *, ' Time (XTIME min): ', xtime, ' | Grid (', i, ',', j, ') | Lat: ', xlat(i,j), ' N, Lon: ', xlong(i,j), ' E'
+               !   print *, 'Raw =', SWDOWN_RAW(i,j), ' | Adj =', SWDOWN(i,j), ' | Diff =', swdown_diff
+               !   print *,  ' coszen = ', coszen(i,j),  ' | cosin = ', cosin(i,j)
+               !   print *, '===================================================='
+               !   printed_this_step = .TRUE. 
+               !end if
+            else
+               GSW(i,j) = (1 - albedo(i,j)) * SWDOWN(i,j)
             end if
 
          end do
@@ -3096,7 +3260,7 @@ CONTAINS
       !swdirterrain = (1-0.0706*(1-1))*(dirstmp/czentmp)*dirc/u_cai
       swdirterrain = (1-0.0706*(1-1))*(dirstmp/czentmp)*dirc          !xuzhou
       swdirterrain=max(0.0,swdirterrain)
-      swdirterrain=min(dirstmp, swdirterrain)  ! added by yangk 09/06/2026
+      !swdirterrain=min(dirstmp, swdirterrain)  ! added by yangk 09/06/2026
       !diffuse
       if (dirc.gt.0.0) then
          !swdifterrain=difstmp*(swdirterrain/solcon+dif_cai*(1.0-dirstmp/solcon)/u_cai)
@@ -3106,7 +3270,7 @@ CONTAINS
 	 swdifterrain=difstmp*(dif_cai*(1.0-dirstmp/solcon))          !xuzhou
       end if
       swdifterrain=max(0.0,swdifterrain)
-      swdifterrain=max(difstmp,swdifterrain)  ! added by yangk 09/06/2026
+      !swdifterrain=max(difstmp,swdifterrain)  ! added by yangk 09/06/2026
       !reflect
       !swrefterrain=dirstmp*albdir*ref_cai/u_cai+difstmp*albdif*ref_cai/u_cai
       swrefterrain=dirstmp*albdir*ref_cai+difstmp*albdif*ref_cai          !xuzhou
@@ -3154,7 +3318,8 @@ CONTAINS
       !alb_teradj = min(max(alb_teradj,0.01),1.0)
       ! added by yangzy 11/06/2026
       alb_teradj = swup_teradj/(dirstmp+difstmp)
-      alb_teradj = min(max(alb_teradj,0.01),1.0)
+      alb_teradj = min(max(alb_teradj, albdif*0.75), albdif*1.25)
+      alb_teradj = min(max(alb_teradj, 0.05), 0.85)
 
       !if(i .eq. its .and. j .eq. jts) then
       !   print *,'dirstmp:',dirstmp,'difstmp:',difstmp
@@ -3173,93 +3338,7 @@ CONTAINS
       !   print *,'alb_teradj:',alb_teradj
       !end if    
 
-   END SUBROUTINE SUBGRID_TOPO_RAD_ADJ
-   
-   SUBROUTINE SUBGRID_TOPO_RAD_ADJ_RED(GSW,SWDOWN,SWDDIF,        &
-                                        deltswddir_teradj,       & 
-					albedo_teradj,           &
-                                        ids, ide, jds, jde,      &
-                                        ims, ime, jms, jme,      &
-                                        its, ite, jts, jte)
-
-      IMPLICIT NONE
-
-      INTEGER,  INTENT(IN) :: ids, ide, jds, jde
-      INTEGER,  INTENT(IN) :: ims, ime, jms, jme
-      INTEGER,  INTENT(IN) :: its, ite, jts, jte
-
-      REAL,     DIMENSION( ims:ime, jms:jme ), INTENT(INOUT) :: GSW
-      REAL,     DIMENSION( ims:ime, jms:jme ), INTENT(INOUT) :: SWDOWN
-      REAL,     DIMENSION( ims:ime, jms:jme ), INTENT(IN)   :: swddif
-      REAL,     DIMENSION( ims:ime, jms:jme ), INTENT(IN)   :: deltswddir_teradj ! added by yangzy 11/06/2026
-      REAL,     DIMENSION( ims:ime, jms:jme ), INTENT(IN)   :: albedo_teradj
-      
-      !local
-      INTEGER   :: i,j
-      INTEGER :: ni, nj, NEIGHBOR_COUNT
-      REAL    :: SHARE_VALUE,corr_value
-      REAL,     DIMENSION( ims:ime, jms:jme )   :: redistSWDN
-      
-      
-      do i = its,ite
-         do j = jts,jte
-	 redistSWDN(i,j)=0
-         end do
-      end do
-      
-             DO j = jts, jte
-                DO i = its, ite
-                   
-                   IF (deltswddir_teradj(i,j) == 0.0) CYCLE
-
-                   NEIGHBOR_COUNT = 0
-
-                   DO nj = -1, 1
-                      DO ni = -1, 1
-
-                         IF (ni == 0 .AND. nj == 0) CYCLE 
-                         
-                         IF ((i + ni >= ims) .AND. (i + ni <= ime) .AND. &
-                             (j + nj >= jms) .AND. (j + nj <= jme)) THEN
-                            NEIGHBOR_COUNT = NEIGHBOR_COUNT + 1
-                         END IF
-                      END DO
-                   END DO
-
-                   !IF (NEIGHBOR_COUNT > 0) THEN
-
-                      SHARE_VALUE = deltswddir_teradj(i,j) / REAL(NEIGHBOR_COUNT)
-
-                      DO nj = -1, 1
-                         DO ni = -1, 1
-                            IF (ni == 0 .AND. nj == 0) CYCLE
-                            
-                            IF ((i + ni >= ims) .AND. (i + ni <= ime) .AND. &
-                                (j + nj >= jms) .AND. (j + nj <= jme)) THEN
-                               redistSWDN(i+ni, j+nj) = redistSWDN(i+ni, j+nj) + SHARE_VALUE
-                            END IF
-                         END DO
-                      END DO
-                   !END IF
-
-                END DO
-             END DO      
-      
-             DO j = jts, jte
-                DO i = its, ite
-		   swdown(i,j) = swdown(i,j) + redistSWDN(i,j)
-                   gsw(i,j) = gsw(i,j) + redistSWDN(i,j) * (1.0 - albedo_teradj(i,j))
-		   corr_value=max(swdown(i,j),swddif(i,j))-swdown(i,j)
-		   !swdown(i,j)=max(swdown(i,j),0.0)
-		   swdown(i,j)=max(swdown(i,j),swddif(i,j))
-		   gsw(i,j) =gsw(i,j) - corr_value
-		   gsw(i,j) = max(gsw(i,j),0.0)
-                END DO
-             END DO      
-
-   END SUBROUTINE SUBGRID_TOPO_RAD_ADJ_RED
-   
-   
+   END SUBROUTINE SUBGRID_TOPO_RAD_ADJ  
    
 !---------------------------------------------------------------------
 !BOP
