@@ -38,7 +38,8 @@ CONTAINS
     USE module_model_constants
     USE module_domain, ONLY : domain, domain_clock_get, get_ijk_from_subgrid
     USE module_configure, ONLY : grid_config_rec_type, model_config_rec
-    USE module_radiation_driver, ONLY : pre_radiation_driver, radiation_driver,SUBGRID_TOPO_RAD_ADJ_DRVR,SUBGRID_TOPO_RAD_ADJ_RED
+!    USE module_radiation_driver, ONLY : pre_radiation_driver, radiation_driver,SUBGRID_TOPO_RAD_ADJ_DRVR
+    USE module_radiation_driver, ONLY : pre_radiation_driver, radiation_driver
     USE module_surface_driver, ONLY : surface_driver
     USE module_cumulus_driver, ONLY : cumulus_driver
     USE module_shallowcu_driver, ONLY : shallowcu_driver
@@ -132,12 +133,10 @@ CONTAINS
     INTEGER                             :: i, j, istart, iend, jstart, jend
 
 !xu zhou for rad_3dt
-    INTEGER                             :: rad_3dt_opt
+    !INTEGER                             :: rad_3dt_opt
+    INTEGER                             :: rad_3dt_opti
     REAL, DIMENSION( ims:ime, jms:jme ) :: albedo_local
     REAL, DIMENSION( ims:ime, jms:jme ) :: azimu_cai_local
-
-!yangzy added for rad_3dt, 09/06/2026
-    REAL, DIMENSION( ims:ime, jms:jme ) :: deltswddir_teradj
     
         
     INTEGER                             :: ij
@@ -263,9 +262,10 @@ BENCH_END(phy_prep_tim)
 BENCH_START(rad_driver_tim)
 
 !!xu zhou added for rad_3dt
-rad_3dt_opt=grid%rad_3dt_opt
-IF (rad_3dt_opt .eq. 1) then
+rad_3dt_opti=grid%rad_3dt_opt
+IF (rad_3dt_opti .eq. 1) then
 albedo_local=grid%albedo_teradj
+!albedo_local=grid%albedo
 ELSE
 albedo_local=grid%albedo
 ENDIF
@@ -434,43 +434,35 @@ ENDIF
      &         ,cnt_shal_inout=grid%cnt_shal          &
      &         ,cnb_shal_inout=grid%cnb_shal          &
      &         ,thlu_shal_inout=grid%thlu_shal,PBLH=grid%pblh &
-     &         ,qc_shbl=grid%qc_shbl,qi_shbl=grid%qi_shbl,cldfra_shbl=grid%cldfra_shbl)
+     &         ,qc_shbl=grid%qc_shbl,qi_shbl=grid%qi_shbl,cldfra_shbl=grid%cldfra_shbl &
+     &         ,SWDOWN_RAW = grid%swdown_raw &
+     &         , AZIMU_CAI  = grid%azimu_cai, U_CAI      = grid%u_cai, V_CAI      = grid%v_cai &
+     &         , W_CAI      = grid%w_cai, REF_CAI    = grid%ref_cai, DIF_CAI    = grid%dif_cai &
+     &         , ALBEDO_TERADJ = grid%albedo_teradj, rad_3dt_opt=grid%rad_3dt_opt)
 
 
 !xuzhou for rad_3dt
-IF (rad_3dt_opt .eq. 1) then
+!IF (rad_3dt_opt .eq. 1) then
 !print*,'rad_3dt_opt',rad_3dt_opt
-DO ij = 1 , grid%num_tiles
-CALL SUBGRID_TOPO_RAD_ADJ_DRVR(GSW=grid%gsw,SWDOWN=grid%swdown,SWDDIR=grid%swddir,SWDDIF=grid%swddif,     &
-                                        coszen=grid%coszen,azimu_cai=grid%azimu_cai,cosin=grid%cosin,     &
-					xlat=grid%xlat,xlong=grid%xlong,xtime=grid%xtime,gmt=grid%gmt,    &
-					radt=grid%radt,declin=grid%declin,dx=grid%dx,dy=grid%dy,          &
-					solcon=grid%solcon,u_cai=grid%u_cai,v_cai=grid%v_cai,             &
-					w_cai=grid%w_cai,ref_cai=grid%ref_cai,dif_cai=grid%dif_cai,       &
-                                        albedo=grid%albedo,albedo_teradj=grid%albedo_teradj,              &
-					deltswddir_teradj=deltswddir_teradj,                              & ! revised by yangzy 11/06/2026
+!DO ij = 1 , grid%num_tiles
+!CALL SUBGRID_TOPO_RAD_ADJ_DRVR(GSW=grid%gsw,SWDOWN=grid%swdown,SWDOWN_RAW=grid%swdown_raw,SWDDIR=grid%swddir,SWDDIF=grid%swddif,     &
+!                                        coszen=grid%coszen,azimu_cai=grid%azimu_cai,cosin=grid%cosin,     &
+!					xlat=grid%xlat,xlong=grid%xlong,xtime=grid%xtime,gmt=grid%gmt,    &
+!					radt=grid%radt,declin=grid%declin,dx=grid%dx,dy=grid%dy,          &
+!					solcon=grid%solcon,u_cai=grid%u_cai,v_cai=grid%v_cai,             &
+!					w_cai=grid%w_cai,ref_cai=grid%ref_cai,dif_cai=grid%dif_cai,       &
+!                                        albedo=grid%albedo,albedo_teradj=grid%albedo_teradj,              &
 !!!					num_tiles=grid%num_tiles,                                         &
-                                        ids=ids, ide=ide, jds=jds, jde=jde,                               &
-                                        ims=ims, ime=ime, jms=jms, jme=jme,                               &
-                                        its=grid%i_start(ij), ite=min(grid%i_end(ij), ide-1),             & 
-					jts=grid%j_start(ij), jte=min(grid%j_end(ij), jde-1))
+!                                        ids=ids, ide=ide, jds=jds, jde=jde,                               &
+!                                        ims=ims, ime=ime, jms=jms, jme=jme,                               &
+!                                        its=grid%i_start(ij), ite=min(grid%i_end(ij), ide-1),             & 
+!					jts=grid%j_start(ij), jte=min(grid%j_end(ij), jde-1))
 !print*,'grid%azimu_cai',grid%azimu_cai
 !     &        ,i_start=grid%i_start,i_end=min(grid%i_end, ide-1)          &
 !     &        ,j_start=grid%j_start,j_end=min(grid%j_end, jde-1)          &
-ENDDO
+!ENDDO
 
-!!!correction of swdown and gsw
-DO ij = 1 , grid%num_tiles
-CALL SUBGRID_TOPO_RAD_ADJ_RED(GSW=grid%gsw,SWDOWN=grid%swdown, SWDDIF=grid%swddif,                &
-                                        deltswddir_teradj=deltswddir_teradj,                      &
-					albedo_teradj=grid%albedo_teradj,                         &
-					ids=ids, ide=ide, jds=jds, jde=jde,                       &
-                                        ims=ims, ime=ime, jms=jms, jme=jme,                       &
-                                        its=grid%i_start(ij), ite=min(grid%i_end(ij), ide-1),     & 
-					jts=grid%j_start(ij), jte=min(grid%j_end(ij), jde-1))
-ENDDO
-
-ENDIF
+!ENDIF
 !!!!end xuzhou for rad_3dt
 
 BENCH_END(rad_driver_tim)
